@@ -1,7 +1,9 @@
 .env
 .direnv
-
-data
-docker-compose.yml
-
 .DS_Store
+
+.dart_tool
+.idea
+.flutter-plugins-dependencies
+pubspec.lock
+build/

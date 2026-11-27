@@ -1,19 +1,25 @@
 # Satellite
 
-White-noise playback app made with Flutter and controlled by a Flask server.
+White-noise playback app made with Flutter. The app hosts its own remote control server, so no separate machine is needed.
 
 ## How To Run
 
-1. Start the server in the background with `podman compose up` or `podman compose up -d`
-2. Start the Flutter app with `cd app && flutter run` or download the app from the server web UI.
+`flutter run`, or build a release APK with `flutter build apk --release`.
 
-## Notes
+Once running, the app shows the address it's reachable at (e.g. `http://192.168.1.20:6333`). Open it in a browser on the same network to control playback.
 
-- If testing on a physical Android device, set the app server URL to your machine LAN IP (for example `http://192.168.1.20:6333`).
+## API
+
+| Method | Path | Body |
+|---|---|---|
+| `GET` | `/status` | |
+| `POST` | `/status` | `{"state": "Playing" \| "Paused"}` |
+| `POST` | `/volume` | `{"volume": 0.0..1.0}` |
+| `POST` | `/track` | `{"track": "whiteNoise" \| "rain"}` |
+| `WS` | `/ws` | Pushes the status on every change |
+
+Every endpoint responds with the current status: `{"state": "Playing", "volume": 0.5, "track": "rain"}`.
 
 ## Screenshots
 
-
-| Server | App |
-|---|---|
-|<img width=300 src="./resources/server.png" />|<img width=300 src="./resources/app.png" />|
+<img width=300 src="./resources/app.png" />

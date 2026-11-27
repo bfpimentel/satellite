@@ -49,8 +49,6 @@
       {
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
-            uv
-            python3
             flutter
             jdk17
             android-sdk
@@ -60,26 +58,10 @@
             export ANDROID_SDK_ROOT="${android-sdk}/libexec/android-sdk"
             export ANDROID_HOME="$ANDROID_SDK_ROOT"
 
-            if [ -f .env ]; then
-              source .env
-            else
-              echo "Populate .env file. See .env.example for reference."
-            fi
-
-            cd server
-
-            if [ ! -d ".venv" ]; then
-              uv venv .venv
-            fi
-
-            source .venv/bin/activate
-            uv sync
-
-            cd ../app
             if [ ! -d ".dart_tool" ]; then
               flutter pub get
             fi
-            cd ..'';
+          '';
         };
       }
     );

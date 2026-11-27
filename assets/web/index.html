@@ -1,0 +1,170 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Satellite" />
+    <link rel="manifest" href="/assets/web/manifest.json" />
+    <link rel="icon" type="image/x-icon" href="/assets/web/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/assets/web/satellite.svg" />
+    <link rel="apple-touch-icon" href="/assets/web/icon-192x192.png" />
+    <title>Satellite</title>
+    <style>
+      @font-face {
+        font-family: "Victor Mono";
+        src: url("/assets/fonts/VictorMono-Regular.ttf") format("truetype");
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: "Victor Mono", monospace;
+        background: #000;
+        color: #fff;
+        min-height: 100vh;
+        padding: 32px 20px;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(circle at center, #000 0, transparent 72%);
+      }
+      main { width: min(520px, 100%); margin: 0 auto; position: relative; }
+      header { border-bottom: 1px solid #fff; padding: 12px 0 22px; margin-bottom: 24px; }
+      h1 {
+        color: #d8d8d8;
+        font-size: clamp(24px, 8vw, 48px);
+        font-weight: 300;
+        letter-spacing: 4px;
+        line-height: 1.05;
+        margin-top: 8px;
+        text-transform: uppercase;
+      }
+      .eyebrow, .panel h2 { font-size: 11px; letter-spacing: 2px; color: #888; text-transform: uppercase; }
+      .panel { border: 1px solid #444; background: rgba(255,255,255,.025); margin-top: 16px; }
+      .panel h2 { display: flex; justify-content: space-between; border-bottom: 1px solid #333; padding: 12px 14px; }
+      .panel .body { padding: 14px; }
+      .link { color: #888; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+      .link::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; background: #555; }
+      .link.online::before { background: #fff; }
+      .state { font-size: 34px; font-weight: 700; letter-spacing: 2px; margin-top: 18px; text-transform: uppercase; }
+      .tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      button {
+        width: 100%;
+        background: transparent;
+        color: #fff;
+        border: 1px solid #888;
+        padding: 16px;
+        font-size: 12px;
+        font-family: "Victor Mono", monospace;
+        cursor: pointer;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+      }
+      button.selected { background: #fff; color: #000; border: 2px solid #fff; font-weight: 700; }
+      button.primary { margin-top: 24px; height: 56px; border: 1px solid #fff; }
+      button.primary.play { background: #fff; color: #000; font-weight: 600; }
+      input[type="range"] { width: 100%; accent-color: #fff; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="eyebrow">white noise control plane</div>
+        <h1>Satellite</h1>
+      </header>
+
+      <div class="panel">
+        <h2>Status</h2>
+        <div class="body">
+          <div id="link" class="link">Connecting</div>
+          <div id="state" class="state">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Sound track</h2>
+        <div class="body tracks">
+          <button data-track="whiteNoise" onclick="setTrack(this.dataset.track)">White noise</button>
+          <button data-track="rain" onclick="setTrack(this.dataset.track)">Rain</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2><span>Volume</span><span id="volume-label">—</span></h2>
+        <div class="body">
+          <input id="volume" type="range" min="0" max="1" step="0.05"
+            oninput="renderVolume(this.value)" onchange="post('/volume', { volume: Number(this.value) })" />
+        </div>
+      </div>
+
+      <button id="toggle" class="primary play" onclick="toggle()">Play</button>
+    </main>
+
+    <script>
+      let current = { state: "Paused", volume: 1, track: "whiteNoise" };
+      let ws;
+
+      function post(path, body) {
+        return fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }).then((r) => r.json()).then(render);
+      }
+
+      function toggle() {
+        post("/status", { state: current.state === "Playing" ? "Paused" : "Playing" });
+      }
+
+      function setTrack(track) {
+        post("/track", { track });
+      }
+
+      function renderVolume(volume) {
+        document.getElementById("volume-label").textContent = `${Math.round(volume * 100)}%`;
+      }
+
+      function renderLink(online) {
+        const link = document.getElementById("link");
+        link.classList.toggle("online", online);
+        link.textContent = online ? "Link established" : "Link degraded";
+      }
+
+      function render(payload) {
+        current = payload;
+        const playing = payload.state === "Playing";
+        document.getElementById("state").textContent = payload.state;
+        const toggleButton = document.getElementById("toggle");
+        toggleButton.textContent = playing ? "Pause" : "Play";
+        toggleButton.classList.toggle("play", !playing);
+        const slider = document.getElementById("volume");
+        if (document.activeElement !== slider) slider.value = payload.volume;
+        renderVolume(payload.volume);
+        document.querySelectorAll("[data-track]").forEach((button) => {
+          button.classList.toggle("selected", button.dataset.track === payload.track);
+        });
+      }
+
+      function connect() {
+        const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+        ws = new WebSocket(`${protocol}://${window.location.host}/ws`);
+        ws.onopen = () => renderLink(true);
+        ws.onmessage = (event) => render(JSON.parse(event.data));
+        ws.onclose = () => {
+          renderLink(false);
+          setTimeout(connect, 1500);
+        };
+      }
+
+      connect();
+    </script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import 'audio_handler.dart';
+import 'server.dart';
 import 'stores/audio_store.dart';
 import 'stores/satellite_store.dart';
 
@@ -21,22 +22,12 @@ Future<void> main() async {
   );
 
   final audioStore = AudioStore();
-  final satelliteStore = SatelliteStore();
-
   audioStore.setPlayer(audioHandler.player);
   audioStore.setAudioHandler(audioHandler);
 
-  await satelliteStore.init();
-  audioStore.init();
-
-  audioStore.setSatelliteIdentity(
-    id: satelliteStore.state.value.satelliteId,
-    name: satelliteStore.state.value.satelliteName,
-  );
-
-  if (satelliteStore.state.value.isConfigured) {
-    audioStore.setServerUrl(satelliteStore.state.value.serverUrl);
-  }
+  await SatelliteStore().init();
+  await audioStore.init();
+  await SatelliteServer().start();
 
   runApp(const SatelliteApp());
 }
@@ -114,114 +105,7 @@ class SatelliteApp extends StatelessWidget {
               borderSide: BorderSide(color: Colors.white)),
         ),
       ),
-      home: const HomePage(),
-    );
-  }
-}
-
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final satelliteStore = SatelliteStore();
-
-    return Watch((context) {
-      final state = satelliteStore.state.value;
-      if (!state.isConfigured) {
-        return const SetupScreen();
-      }
-      return const MainScreen();
-    });
-  }
-}
-
-class SetupScreen extends StatelessWidget {
-  const SetupScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final satelliteStore = SatelliteStore();
-    final audioStore = AudioStore();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'SATELLITE',
-          style: TextStyle(fontWeight: FontWeight.w300, letterSpacing: 4),
-        ),
-        centerTitle: true,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 24),
-            const _HeroTitle(
-              eyebrow: 'FIRST CONTACT',
-              title: 'CONNECT\nSATELLITE',
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Enter the server URL and name this device.',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 32),
-            TextField(
-              controller: satelliteStore.urlController,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
-              decoration: const InputDecoration(
-                labelText: 'Server URL',
-                labelStyle: TextStyle(color: Colors.grey),
-                hintText: 'http://192.168.1.100:5000',
-                hintStyle: TextStyle(color: Colors.grey),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: satelliteStore.nameController,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
-              decoration: const InputDecoration(
-                labelText: 'Satellite Name',
-                labelStyle: TextStyle(color: Colors.grey),
-                hintText: 'Bedroom Speaker',
-                hintStyle: TextStyle(color: Colors.grey),
-              ),
-            ),
-            const Spacer(),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 56,
-              child: ElevatedButton(
-                onPressed: () async {
-                  final url = satelliteStore.urlController.text.trim();
-                  final name = satelliteStore.nameController.text.trim().isEmpty
-                      ? 'Unnamed Satellite'
-                      : satelliteStore.nameController.text.trim();
-
-                  await satelliteStore.saveConfiguration(url, name);
-                  audioStore.setSatelliteIdentity(
-                    id: satelliteStore.state.value.satelliteId,
-                    name: name,
-                  );
-                  await audioStore.setServerUrl(url);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                ),
-                child: const Text(
-                  'SAVE',
-                  style:
-                      TextStyle(letterSpacing: 2, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            const SizedBox(height: 40),
-          ],
-        ),
-      ),
+      home: const MainScreen(),
     );
   }
 }
@@ -233,6 +117,7 @@ class MainScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final satelliteStore = SatelliteStore();
     final audioStore = AudioStore();
+    final server = SatelliteServer();
 
     return Scaffold(
       appBar: AppBar(
@@ -245,18 +130,19 @@ class MainScreen extends StatelessWidget {
       body: Padding(
         padding: const EdgeInsets.all(24.0),
         child: Watch((context) {
-          final satelliteState = satelliteStore.state.value;
           final audioState = audioStore.state.value;
+          final hasPermissions = satelliteStore.hasPermissions.value;
+          final addresses = server.addresses.value;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 20),
               _StatusPanel(
-                label: 'SERVER STATUS',
-                value: audioState.serverStatus.toUpperCase(),
-                active: audioState.serverStatus == 'Playing',
-                connected: audioState.isWebSocketConnected,
+                label: 'STATUS',
+                value: audioState.isPlaying ? 'PLAYING' : 'PAUSED',
+                active: audioState.isPlaying,
+                connected: server.isRunning.value,
               ),
               const SizedBox(height: 18),
               _Panel(
@@ -311,15 +197,13 @@ class MainScreen extends StatelessWidget {
               const Spacer(),
               SizedBox(
                 height: 56,
-                child: audioState.serverStatus == 'Playing'
+                child: audioState.isPlaying
                     ? OutlinedButton(
-                        onPressed: () => audioStore.toggleServerStatus(),
-                        child: const Text(
-                          'PAUSE',
-                        ),
+                        onPressed: audioStore.toggle,
+                        child: const Text('PAUSE'),
                       )
                     : ElevatedButton(
-                        onPressed: () => audioStore.toggleServerStatus(),
+                        onPressed: audioStore.toggle,
                         child: const Text(
                           'PLAY',
                           style: TextStyle(
@@ -330,7 +214,7 @@ class MainScreen extends StatelessWidget {
                       ),
               ),
               const SizedBox(height: 16),
-              if (!satelliteState.hasPermissions) ...[
+              if (!hasPermissions) ...[
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration:
@@ -352,7 +236,7 @@ class MainScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 OutlinedButton(
-                  onPressed: () => satelliteStore.requestPermissions(),
+                  onPressed: satelliteStore.requestPermissions,
                   child: const Text(
                     'REQUEST PERMISSIONS',
                     style: TextStyle(letterSpacing: 2),
@@ -360,24 +244,16 @@ class MainScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
               ],
-              Text(
-                'SATELLITE: ${satelliteState.satelliteName.toUpperCase()}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  letterSpacing: 2,
-                  color: Colors.white,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () async {
-                  await satelliteStore.clearConfiguration();
-                  await audioStore.setServerUrl('');
-                },
-                child: const Text(
-                  'CHANGE SERVER URL',
-                  style: TextStyle(letterSpacing: 2, color: Colors.grey),
+              GestureDetector(
+                onTap: server.refreshAddresses,
+                child: Text(
+                  addresses.isEmpty ? 'NO NETWORK' : addresses.join('\n'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    letterSpacing: 1,
+                    color: Colors.grey,
+                    fontSize: 12,
+                  ),
                 ),
               ),
               const SizedBox(height: 40),
@@ -424,41 +300,6 @@ class _TrackButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _HeroTitle extends StatelessWidget {
-  final String eyebrow;
-  final String title;
-
-  const _HeroTitle({required this.eyebrow, required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          eyebrow,
-          style: const TextStyle(
-            color: Colors.grey,
-            fontSize: 11,
-            letterSpacing: 2,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 42,
-            height: .92,
-            fontWeight: FontWeight.w300,
-            letterSpacing: -1,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -527,7 +368,7 @@ class _StatusPanel extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                connected ? 'LINK ESTABLISHED' : 'LINK DEGRADED',
+                connected ? 'SERVER ONLINE' : 'SERVER OFFLINE',
                 style: const TextStyle(
                   color: Colors.grey,
                   fontSize: 11,
