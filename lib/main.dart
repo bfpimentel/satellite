@@ -1,5 +1,5 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 import 'audio_handler.dart';
@@ -129,7 +129,7 @@ class MainScreen extends StatelessWidget {
       ),
       body: Padding(
         padding: const EdgeInsets.all(24.0),
-        child: Watch((context) {
+        child: SignalBuilder(builder: (context) {
           final audioState = audioStore.state.value;
           final hasPermissions = satelliteStore.hasPermissions.value;
           final addresses = server.addresses.value;

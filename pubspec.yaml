@@ -3,16 +3,16 @@ description: "Background white noise player with a built-in remote control serve
 publish_to: 'none'
 version: 1.0.0+1
 environment:
-  sdk: ^3.0.0
+  sdk: ^3.14.0
 dependencies:
   flutter:
     sdk: flutter
-  permission_handler: ^12.0.1
   audio_service: ^0.18.18
   just_audio: ^0.10.5
   just_audio_background: ^0.0.1-beta.17
   shared_preferences: ^2.3.5
-  signals_flutter: ^6.3.0
+  signals_flutter: ^7.1.0
+  material_ui: ^1.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

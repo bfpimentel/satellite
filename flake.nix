@@ -29,7 +29,7 @@
             "35"
             "36"
           ];
-          buildToolsVersions = [ "34.0.0" ];
+          buildToolsVersions = [ "36.0.0" ];
           abiVersions = [
             "armeabi-v7a"
             "arm64-v8a"
